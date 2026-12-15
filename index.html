@@ -15,7 +15,7 @@
       --magenta: #e4007f;
       --blue-soft: #e0f2fe;
       --bg: #eaf3fc;
-      --card: rgba(255, 255, 255, 0.90);
+      --card: rgba(255, 255, 255, 0.97);
       --text: #0f172a;
       --muted: #52637a;
       --border: #cbd5e1;
@@ -304,10 +304,11 @@
     }
     .field input, .field select, .field textarea {
       width: 100%;
-      padding: 10px 12px;
+      padding: 12px;
       border: 1.5px solid var(--border);
       border-radius: 8px;
-      font-size: 0.95rem;
+      font-size: 16px; /* iOS Safariの自動ズーム防止 */
+      min-height: 48px;
       font-family: inherit;
       background: #fff;
       color: var(--text);
@@ -330,7 +331,8 @@
       border: 1.5px solid var(--border);
       background: #fff;
       color: var(--navy);
-      padding: 5px 12px;
+      padding: 10px 16px;
+      min-height: 44px;
       border-radius: 999px;
       font-size: 0.8rem;
       font-weight: 700;
@@ -392,7 +394,10 @@
 
     /* Progress Bar */
     .progress-sticky {
-      background: rgba(255, 255, 255, 0.92);
+      position: sticky;
+      top: 8px;
+      z-index: 80;
+      background: rgba(255, 255, 255, 0.97);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       border: 1px solid var(--border);
@@ -454,7 +459,7 @@
 
     /* Question Card */
     .q-card {
-      background: rgba(255, 255, 255, 0.93);
+      background: rgba(255, 255, 255, 0.97);
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
       border: 1.5px solid rgba(203, 213, 225, 0.85);
@@ -503,15 +508,17 @@
       border: 1.5px solid var(--border);
       background: #f8fafc;
       color: var(--text);
-      padding: 11px 6px;
-      border-radius: 8px;
-      font-size: 0.9rem;
+      padding: 16px 6px;
+      min-height: 56px;
+      border-radius: 10px;
+      font-size: 1rem;
       font-weight: 700;
       cursor: pointer;
       transition: all 0.15s;
       text-align: center;
     }
     .ans-btn:active { transform: scale(0.97); }
+    .ans-btn.active-good::before, .ans-btn.active-bad::before, .ans-btn.active-na::before { content: '✓ '; font-weight: 900; }
     .ans-btn.active-good {
       background: var(--good);
       border-color: var(--good);
@@ -546,10 +553,11 @@
     }
     .q-comment-input {
       width: 100%;
-      padding: 8px 10px;
+      padding: 12px;
+      min-height: 48px;
       border: 1.5px solid var(--border);
       border-radius: 8px;
-      font-size: 0.88rem;
+      font-size: 16px; /* iOS Safariの自動ズーム防止 */
       font-family: inherit;
     }
     .q-card.ans-bad .q-comment-input {
@@ -581,7 +589,7 @@
     .btn-outline { background: #fff; color: var(--navy); border: 1.5px solid var(--border); }
     .btn-outline:hover { background: #f8fafc; }
     .btn-danger { background: var(--bad); color: #fff; }
-    .btn-sm { padding: 7px 12px; font-size: 0.8rem; border-radius: 8px; }
+    .btn-sm { padding: 10px 14px; min-height: 44px; font-size: 0.85rem; border-radius: 8px; }
     .btn-full { width: 100%; }
 
     /* Quick action bar for testing / batch fill */
@@ -767,7 +775,7 @@
     @media (max-width: 600px) {
       .loc-grid { grid-template-columns: repeat(2, 1fr); }
       .brand-title { font-size: 0.95rem; }
-      .ans-btn { font-size: 0.84rem; padding: 10px 4px; }
+      .ans-btn { font-size: 0.95rem; padding: 16px 4px; }
       .safex-logo { width: 175px; }
       .safex-top { gap: 10px; }
     }
@@ -2526,6 +2534,17 @@
     currentAnswers = {};
     currentComments = {};
     document.getElementById("overallComment").value = "";
+    // 下書きがあれば復元（同じ場所のみ）
+    try {
+      const draft = JSON.parse(localStorage.getItem(LS_DRAFT_KEY) || "null");
+      if (draft && draft.locId === locId && Object.keys(draft.answers || {}).length > 0) {
+        if (confirm("前回の入力途中の下書きがあります。続きから再開しますか？")) {
+          currentAnswers = draft.answers || {};
+          currentComments = draft.comments || {};
+          document.getElementById("overallComment").value = draft.overall || "";
+        } else { clearDraft(); }
+      }
+    } catch(e) {}
 
     const loc = MASTER_LOCATIONS.find(l => l.id === locId);
     document.getElementById("selectedLocTag").textContent = `${loc.name}（${getQuestionsForLocation(loc.id).length}問）`;
@@ -2614,6 +2633,14 @@
     updateProgress();
   }
 
+  const LS_DRAFT_KEY = "kas_patrol_draft_v1";
+  let suppressAutoScroll = false;
+  function saveDraft() {
+    if (!selectedLocationId) return;
+    try { localStorage.setItem(LS_DRAFT_KEY, JSON.stringify({ locId: selectedLocationId, answers: currentAnswers, comments: currentComments, overall: document.getElementById("overallComment").value, savedAt: Date.now() })); } catch(e) {}
+  }
+  function clearDraft() { try { localStorage.removeItem(LS_DRAFT_KEY); } catch(e) {} }
+
   window.setAnswer = function(qId, value) {
     currentAnswers[qId] = value;
     const card = document.getElementById(`card_${qId}`);
@@ -2647,6 +2674,14 @@
       }
     }
     updateProgress();
+    saveDraft();
+    // 回答したら次の未回答へ自動スクロール（不良は理由入力のため留まる）
+    if (value !== "不良" && !suppressAutoScroll) {
+      const qs = getQuestionsForLocation(selectedLocationId);
+      const idx = qs.findIndex(q => q.id === qId);
+      const next = qs.slice(idx + 1).find(q => !currentAnswers[q.id]);
+      if (next) setTimeout(() => { const c = document.getElementById(`card_${next.id}`); if (c) c.scrollIntoView({ behavior: "smooth", block: "center" }); }, 250);
+    }
   };
 
   window.showCommentBox = function(qId) {
@@ -2657,18 +2692,21 @@
 
   window.setItemComment = function(qId, text) {
     currentComments[qId] = text;
+    saveDraft();
   };
 
   window.fillRemainingGood = function() {
     if (!selectedLocationId) return;
     const qs = getQuestionsForLocation(selectedLocationId);
     let count = 0;
+    suppressAutoScroll = true;
     qs.forEach(q => {
       if (!currentAnswers[q.id]) {
         window.setAnswer(q.id, "良い");
         count++;
       }
     });
+suppressAutoScroll = false;
     if (count > 0) showToast(`未回答 ${count} 項目を「良い」に設定しました`, "success");
     else showToast("すべての項目が回答済みです");
   };
@@ -2678,6 +2716,7 @@
     if (!confirm("現在入力中の回答をすべてクリアしますか？")) return;
     currentAnswers = {};
     currentComments = {};
+    clearDraft();
     document.getElementById("overallComment").value = "";
     const loc = MASTER_LOCATIONS.find(l => l.id === selectedLocationId);
     renderChecklist(loc);
