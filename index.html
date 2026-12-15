@@ -1296,9 +1296,9 @@
         <input type="text" id="locModalName" placeholder="例：KIX CS_T3 / ITM CS" />
       </div>
       <div class="field">
-        <label for="locModalAirport">エリア <span style="color:var(--bad)">*</span></label>
-        <input type="text" id="locModalAirport" list="airportSuggestions" placeholder="例：KIX / HND / UKB / 本社 / ITM" />
-        <datalist id="airportSuggestions"></datalist>
+        <label for="locModalAirportSelect">エリア <span style="color:var(--bad)">*</span></label>
+        <select id="locModalAirportSelect" onchange="onLocModalAirportChange()"></select>
+        <input type="text" id="locModalAirportCustom" class="hidden" style="margin-top:6px;" placeholder="新しいエリア名を入力（例：ITM）" />
       </div>
     </div>
     <div class="field" style="margin-bottom:12px;">
@@ -3808,16 +3808,42 @@ suppressAutoScroll = false;
     }).join("");
   };
 
-  function updateAirportSuggestions() {
-    const dl = document.getElementById("airportSuggestions");
-    if (!dl) return;
+  function populateAirportSelect(selectedValue) {
+    const sel = document.getElementById("locModalAirportSelect");
+    const customInput = document.getElementById("locModalAirportCustom");
+    if (!sel) return;
     const base = ["KIX", "HND", "UKB", "本社"];
     const merged = Array.from(new Set([...base, ...getAirportList()]));
-    dl.innerHTML = merged.map(a => `<option value="${escapeHtml(a)}"></option>`).join("");
+    sel.innerHTML = merged.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("") +
+      `<option value="__NEW__">＋ 新しいエリアを入力...</option>`;
+    if (selectedValue && merged.includes(selectedValue)) {
+      sel.value = selectedValue;
+      customInput.value = "";
+      customInput.classList.add("hidden");
+    } else if (selectedValue) {
+      sel.value = "__NEW__";
+      customInput.value = selectedValue;
+      customInput.classList.remove("hidden");
+    } else {
+      sel.value = merged[0];
+      customInput.value = "";
+      customInput.classList.add("hidden");
+    }
   }
 
+  window.onLocModalAirportChange = function() {
+    const sel = document.getElementById("locModalAirportSelect");
+    const customInput = document.getElementById("locModalAirportCustom");
+    if (sel.value === "__NEW__") {
+      customInput.classList.remove("hidden");
+      customInput.focus();
+    } else {
+      customInput.classList.add("hidden");
+      customInput.value = "";
+    }
+  };
+
   window.openLocationModal = function(locId) {
-    updateAirportSuggestions();
     const copyWrap = document.getElementById("locModalCopyWrap");
     const copySel = document.getElementById("locModalCopyFrom");
 
@@ -3827,7 +3853,7 @@ suppressAutoScroll = false;
       document.getElementById("locModalTitle").textContent = `🏢 場所を編集（${loc.name}）`;
       document.getElementById("locModalId").value = loc.id;
       document.getElementById("locModalName").value = loc.name;
-      document.getElementById("locModalAirport").value = loc.airport;
+      populateAirportSelect(loc.airport);
       document.getElementById("locModalNote").value = loc.note || "";
       copyWrap.classList.add("hidden");
     } else {
@@ -3835,7 +3861,7 @@ suppressAutoScroll = false;
       document.getElementById("locModalId").value = "";
       document.getElementById("locModalName").value = "";
       const apFilter = (document.getElementById("locEditAirportFilter") || {}).value || "ALL";
-      document.getElementById("locModalAirport").value = (apFilter !== "ALL") ? apFilter : "KIX";
+      populateAirportSelect((apFilter !== "ALL") ? apFilter : "KIX");
       document.getElementById("locModalNote").value = "";
       copySel.innerHTML = `<option value="">コピーしない（0問から開始）</option>` +
         MASTER_LOCATIONS.map(l => {
@@ -3860,7 +3886,10 @@ suppressAutoScroll = false;
   window.saveLocationFromModal = async function() {
     const locId = document.getElementById("locModalId").value.trim();
     const name = document.getElementById("locModalName").value.trim();
-    const airport = document.getElementById("locModalAirport").value.trim();
+    const apSelVal = document.getElementById("locModalAirportSelect").value;
+    const airport = (apSelVal === "__NEW__")
+      ? document.getElementById("locModalAirportCustom").value.trim()
+      : apSelVal.trim();
     const note = document.getElementById("locModalNote").value.trim();
     const copyFromId = locId ? "" : document.getElementById("locModalCopyFrom").value;
 
@@ -3871,7 +3900,8 @@ suppressAutoScroll = false;
     }
     if (!airport) {
       showToast("エリアを入力してください", "error");
-      document.getElementById("locModalAirport").focus();
+      if (apSelVal === "__NEW__") document.getElementById("locModalAirportCustom").focus();
+      else document.getElementById("locModalAirportSelect").focus();
       return;
     }
 
