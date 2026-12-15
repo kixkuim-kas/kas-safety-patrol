@@ -770,6 +770,97 @@
       margin-top: 16px;
     }
 
+    /* 設問管理モーダル & エディタ */
+    .modal-box.modal-lg {
+      max-width: 680px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .q-edit-toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .q-edit-toolbar select,
+    .q-edit-toolbar input {
+      padding: 8px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.88rem;
+      min-height: 42px;
+      background: #fff;
+      font-family: inherit;
+    }
+    .q-edit-toolbar input {
+      flex: 1;
+      min-width: 180px;
+    }
+    .loc-check-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+      gap: 6px;
+      margin-top: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+      padding: 8px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .loc-check-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #e2e8f0;
+      background: #fff;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--navy);
+      cursor: pointer;
+      user-select: none;
+    }
+    .loc-check-item:hover {
+      border-color: var(--blue);
+      background: #f0f9ff;
+    }
+    .loc-check-item input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      min-height: auto;
+      margin: 0;
+      accent-color: var(--blue);
+      cursor: pointer;
+    }
+    .loc-check-item.checked {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+    }
+    .q-order-btns {
+      display: inline-flex;
+      gap: 3px;
+      margin-right: 4px;
+    }
+    .btn-xs {
+      padding: 4px 8px;
+      min-height: 30px;
+      font-size: 0.74rem;
+      border-radius: 6px;
+    }
+    .q-loc-pill {
+      display: inline-block;
+      background: var(--blue-soft);
+      color: var(--navy);
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin: 1px 2px;
+    }
+
     .hidden { display: none !important; }
 
     @media (max-width: 600px) {
@@ -975,6 +1066,7 @@
         <button class="subtab" onclick="switchAdminSubtab('issues', this)">🚨 不良・指摘一覧</button>
         <button class="subtab" onclick="switchAdminSubtab('matrix', this)">📋 質問×場所マトリクス</button>
         <button class="subtab" onclick="switchAdminSubtab('submissions', this)">🗂 提出履歴・削除</button>
+        <button class="subtab" onclick="switchAdminSubtab('questions', this)">✏️ 設問の編集・追加</button>
       </div>
 
       <!-- サブタブ1: 場所別集計 -->
@@ -1053,6 +1145,33 @@
           </table>
         </div>
       </div>
+
+      <!-- サブタブ5: 設問の編集・追加 -->
+      <div id="adminSubQuestions" class="hidden">
+        <div class="notice info" style="margin-bottom:12px;">
+          ここで質問文・分類・対象場所（〇／×）を編集・追加・削除すると、即座に保存されて<strong>全端末の入力画面へリアルタイム反映</strong>されます。
+        </div>
+        <div class="q-edit-toolbar">
+          <select id="qEditLocFilter" onchange="renderQuestionsManager()"></select>
+          <input type="text" id="qEditSearch" placeholder="分類や質問文で絞り込み..." oninput="renderQuestionsManager()" />
+          <button class="btn btn-primary btn-sm" onclick="openQuestionModal(null)">＋ 新しい質問を追加</button>
+          <button class="btn btn-outline btn-sm" onclick="confirmResetQuestions()">↩️ 初期設定に戻す</button>
+        </div>
+        <div class="table-wrap" style="max-height:65vh;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:70px;">番号</th>
+                <th>分類</th>
+                <th>質問項目</th>
+                <th>対象場所</th>
+                <th style="width:185px;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="questionsAdminBody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -1099,6 +1218,40 @@
     <div class="modal-actions">
       <button class="btn btn-outline btn-sm" onclick="closeModal('newSessionModal')">キャンセル</button>
       <button class="btn btn-primary btn-sm" onclick="createNewSession()">追加する</button>
+    </div>
+  </div>
+</div>
+
+<!-- 設問 編集・追加モーダル -->
+<div class="modal-backdrop" id="questionModal">
+  <div class="modal-box modal-lg">
+    <h3 id="qModalTitle">✏️ 質問を編集</h3>
+    <input type="hidden" id="qModalId" />
+    <div class="field" style="margin-bottom:12px;">
+      <label for="qModalCategory">分類 <span style="color:var(--bad)">*</span></label>
+      <input type="text" id="qModalCategory" list="categorySuggestions" placeholder="例：基本確認 / 【過去の事象対策】搭乗ゲート" />
+      <datalist id="categorySuggestions"></datalist>
+    </div>
+    <div class="field" style="margin-bottom:12px;">
+      <label for="qModalText">質問文 <span style="color:var(--bad)">*</span></label>
+      <textarea id="qModalText" rows="3" placeholder="チェック項目の質問文を入力してください（改行もそのまま表示されます）"></textarea>
+    </div>
+    <div class="field">
+      <label style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <span>対象場所（チェックした場所に表示）：<strong id="qModalTargetCount" style="color:var(--blue);">0場所</strong></span>
+        <span style="display:inline-flex; gap:4px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-xs" onclick="setModalLocTargets('ALL')">全選択</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="setModalLocTargets('NONE')">全解除</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="setModalLocTargets('KIX')">KIX系</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="setModalLocTargets('HND')">HND系</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="setModalLocTargets('UKB')">UKB系</button>
+        </span>
+      </label>
+      <div class="loc-check-grid" id="qModalLocations"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline btn-sm" onclick="closeModal('questionModal')">キャンセル</button>
+      <button class="btn btn-primary btn-sm" id="qModalSaveBtn" onclick="saveQuestionFromModal()">💾 保存して全端末に反映</button>
     </div>
   </div>
 </div>
@@ -1308,7 +1461,7 @@
   }
 ];
 
-  const MASTER_QUESTIONS = [
+  const DEFAULT_QUESTIONS = [
   {
     "id": "Q01",
     "excelRow": 2,
@@ -2172,6 +2325,14 @@
   // =========================================================================
   // アプリケーション状態管理
   // =========================================================================
+  const QUESTIONS_DOC_ID = "_config_questions";
+  const LS_QUESTIONS_KEY = "kas_safety_patrol_questions_v1";
+
+  function cloneDefaultQuestions() {
+    return DEFAULT_QUESTIONS.map(q => ({ ...q, targets: [...q.targets] }));
+  }
+
+  let MASTER_QUESTIONS = cloneDefaultQuestions();
   let db = null;
   let isFirebaseMode = false;
   let unsubscribeSubmissions = null;
@@ -2234,8 +2395,22 @@
     isFirebaseMode = false;
     setConnectionStatus("demo", "デモモード(端末保存)");
     document.getElementById("demoBanner").classList.remove("hidden");
+    loadLocalQuestions();
     loadLocalSessions();
     loadLocalSubmissions();
+  }
+
+  function loadLocalQuestions() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LS_QUESTIONS_KEY) || "null");
+      if (Array.isArray(saved) && saved.length > 0) {
+        MASTER_QUESTIONS = saved;
+      } else {
+        MASTER_QUESTIONS = cloneDefaultQuestions();
+      }
+    } catch (_) {
+      MASTER_QUESTIONS = cloneDefaultQuestions();
+    }
   }
 
   function setConnectionStatus(mode, text) {
@@ -2251,22 +2426,82 @@
   // データ層（Firebase Firestore / LocalStorage 共通インターフェース）
   // =========================================================================
   async function initFirebaseListeners() {
-    // 実施回マスタ購読
+    // 実施回マスタ & 設問マスタ購読（既存の patrol_sessions ルール内で同期）
     const sessCol = collection(db, "patrol_sessions");
     unsubscribeSessions = onSnapshot(sessCol, (snap) => {
       const remote = [];
-      snap.forEach((d) => remote.push({ id: d.id, ...d.data() }));
+      let remoteQuestions = null;
+      snap.forEach((d) => {
+        const data = d.data();
+        if (d.id === QUESTIONS_DOC_ID || data.isConfig) {
+          if (d.id === QUESTIONS_DOC_ID && Array.isArray(data.questions)) {
+            remoteQuestions = data.questions;
+          }
+          return;
+        }
+        remote.push({ id: d.id, ...data });
+      });
+
+      // 設問マスタ反映
+      MASTER_QUESTIONS = remoteQuestions ? remoteQuestions : cloneDefaultQuestions();
+
       // DEFAULT_SESSIONS とマージ
       const map = new Map();
       DEFAULT_SESSIONS.forEach(s => map.set(s.id, s));
       remote.forEach(s => map.set(s.id, s));
       sessions = Array.from(map.values());
+
       renderSessionSelects();
+      renderLocationGrid();
+      if (selectedLocationId) {
+        const loc = MASTER_LOCATIONS.find(l => l.id === selectedLocationId);
+        if (loc) {
+          document.getElementById("selectedLocTag").textContent = `${loc.name}（${getQuestionsForLocation(loc.id).length}問）`;
+          renderChecklist(loc);
+        }
+      }
+      if (!document.getElementById("viewAdmin").classList.contains("hidden")) {
+        renderAdminDashboard();
+      }
     }, (err) => {
       console.error("Sessions listener error:", err);
     });
 
     listenSubmissions(currentSessionId);
+  }
+
+  async function saveQuestionsMaster(nextQuestions) {
+    if (isFirebaseMode) {
+      await setDoc(doc(db, "patrol_sessions", QUESTIONS_DOC_ID), {
+        isConfig: true,
+        questions: nextQuestions,
+        updatedAt: Date.now()
+      });
+    } else {
+      localStorage.setItem(LS_QUESTIONS_KEY, JSON.stringify(nextQuestions));
+      MASTER_QUESTIONS = nextQuestions;
+      renderLocationGrid();
+      if (selectedLocationId) {
+        const loc = MASTER_LOCATIONS.find(l => l.id === selectedLocationId);
+        if (loc) renderChecklist(loc);
+      }
+      renderAdminDashboard();
+    }
+  }
+
+  async function resetQuestionsMaster() {
+    if (isFirebaseMode) {
+      await deleteDoc(doc(db, "patrol_sessions", QUESTIONS_DOC_ID));
+    } else {
+      localStorage.removeItem(LS_QUESTIONS_KEY);
+      MASTER_QUESTIONS = cloneDefaultQuestions();
+      renderLocationGrid();
+      if (selectedLocationId) {
+        const loc = MASTER_LOCATIONS.find(l => l.id === selectedLocationId);
+        if (loc) renderChecklist(loc);
+      }
+      renderAdminDashboard();
+    }
   }
 
   function listenSubmissions(sessionId) {
@@ -2829,6 +3064,7 @@ suppressAutoScroll = false;
         clientSubmittedAt: Date.now()
       });
 
+      clearDraft();
       showToast(`✅ 「${loc.name}」のパトロール結果を送信しました！`, "success");
       // 次の場所へ進みやすいようにリセット
       selectedLocationId = null;
@@ -2855,16 +3091,21 @@ suppressAutoScroll = false;
   window.switchAdminSubtab = function(tabName, btnEl) {
     document.querySelectorAll(".subtab").forEach(b => b.classList.remove("active"));
     if (btnEl) btnEl.classList.add("active");
-    ["adminSubLocations", "adminSubIssues", "adminSubMatrix", "adminSubSubmissions"].forEach(id => {
+    ["adminSubLocations", "adminSubIssues", "adminSubMatrix", "adminSubSubmissions", "adminSubQuestions"].forEach(id => {
       document.getElementById(id).classList.add("hidden");
     });
     const map = {
       locations: "adminSubLocations",
       issues: "adminSubIssues",
       matrix: "adminSubMatrix",
-      submissions: "adminSubSubmissions"
+      submissions: "adminSubSubmissions",
+      questions: "adminSubQuestions"
     };
     document.getElementById(map[tabName]).classList.remove("hidden");
+    if (tabName === "questions") {
+      initQuestionFilterSelect();
+      renderQuestionsManager();
+    }
   };
 
   function renderAdminDashboard() {
@@ -2893,6 +3134,8 @@ suppressAutoScroll = false;
     renderIssuesTable();
     renderMatrixTable();
     renderSubmissionsTable();
+    initQuestionFilterSelect();
+    renderQuestionsManager();
   }
 
   function buildLocationSummaryRows() {
@@ -3091,6 +3334,249 @@ suppressAutoScroll = false;
     } catch (e) {
       console.error(e);
       showToast("リセット中にエラーが発生しました", "error");
+    }
+  };
+
+  // =========================================================================
+  // 管理者：設問（Q）の編集・追加・削除・並び替え
+  // =========================================================================
+  let qFilterInitialized = false;
+  function initQuestionFilterSelect() {
+    const sel = document.getElementById("qEditLocFilter");
+    if (!sel) return;
+    const prev = sel.value || "ALL";
+    sel.innerHTML = `<option value="ALL">すべての設問（${MASTER_QUESTIONS.length}問）</option>` +
+      MASTER_LOCATIONS.map(l => {
+        const cnt = getQuestionsForLocation(l.id).length;
+        return `<option value="${l.id}">${escapeHtml(l.name)}（${cnt}問）</option>`;
+      }).join("");
+    sel.value = prev;
+    qFilterInitialized = true;
+  }
+
+  window.renderQuestionsManager = function() {
+    const tbody = document.getElementById("questionsAdminBody");
+    if (!tbody) return;
+    const locFilter = (document.getElementById("qEditLocFilter") || {}).value || "ALL";
+    const keyword = ((document.getElementById("qEditSearch") || {}).value || "").trim().toLowerCase();
+
+    const filtered = MASTER_QUESTIONS.map((q, idx) => ({ q, masterIdx: idx })).filter(({ q }) => {
+      if (locFilter !== "ALL" && !q.targets.includes(locFilter)) return false;
+      if (keyword) {
+        const hay = `${q.id} ${q.category} ${q.text}`.toLowerCase();
+        if (!hay.includes(keyword)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:20px;">条件に一致する質問がありません</td></tr>`;
+      return;
+    }
+
+    const canReorder = (locFilter === "ALL" && keyword === "");
+    tbody.innerHTML = filtered.map(({ q, masterIdx }, dispIdx) => {
+      const targetNames = q.targets
+        .map(tid => {
+          const l = MASTER_LOCATIONS.find(x => x.id === tid);
+          return l ? l.name : tid;
+        });
+      const locHtml = targetNames.length === 0
+        ? `<span class="badge badge-gray">対象なし (0)</span>`
+        : targetNames.length <= 3
+          ? targetNames.map(n => `<span class="q-loc-pill">${escapeHtml(n)}</span>`).join("")
+          : `<span class="q-loc-pill">${targetNames.length}場所</span> <span style="font-size:0.72rem; color:var(--muted);">${escapeHtml(targetNames.slice(0, 2).join(", "))} 他</span>`;
+
+      const numLabel = locFilter !== "ALL"
+        ? `<strong>Q${dispIdx + 1}</strong><div style="font-size:0.68rem; color:var(--muted);">${escapeHtml(q.id)}</div>`
+        : `<strong>${escapeHtml(q.id)}</strong>`;
+
+      const orderBtns = canReorder
+        ? `<span class="q-order-btns">
+             <button type="button" class="btn btn-outline btn-xs" ${masterIdx === 0 ? 'disabled' : ''} onclick="moveQuestion(${masterIdx}, -1)" title="上へ移動">↑</button>
+             <button type="button" class="btn btn-outline btn-xs" ${masterIdx === MASTER_QUESTIONS.length - 1 ? 'disabled' : ''} onclick="moveQuestion(${masterIdx}, 1)" title="下へ移動">↓</button>
+           </span>`
+        : "";
+
+      return `
+        <tr>
+          <td>${numLabel}</td>
+          <td class="wrap-cell" style="min-width:150px;">${escapeHtml(q.category)}</td>
+          <td class="wrap-cell" style="min-width:240px; white-space:pre-line;">${escapeHtml(q.text)}</td>
+          <td class="wrap-cell" style="min-width:140px;">${locHtml}</td>
+          <td>
+            ${orderBtns}
+            <button type="button" class="btn btn-primary btn-xs" onclick="openQuestionModal('${escapeHtml(q.id)}')">✏️ 編集</button>
+            <button type="button" class="btn btn-outline btn-xs" style="color:var(--bad); border-color:#fca5a5;" onclick="deleteQuestion('${escapeHtml(q.id)}')">削除</button>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  };
+
+  function updateCategorySuggestions() {
+    const dl = document.getElementById("categorySuggestions");
+    if (!dl) return;
+    const cats = Array.from(new Set(MASTER_QUESTIONS.map(q => q.category).filter(Boolean)));
+    dl.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}"></option>`).join("");
+  }
+
+  function renderModalLocationCheckboxes(selectedTargets) {
+    const wrap = document.getElementById("qModalLocations");
+    const selSet = new Set(selectedTargets || []);
+    wrap.innerHTML = MASTER_LOCATIONS.map(loc => {
+      const checked = selSet.has(loc.id);
+      return `
+        <label class="loc-check-item ${checked ? 'checked' : ''}" id="locChkLbl_${loc.id}">
+          <input type="checkbox" name="qModalLocChk" value="${loc.id}" ${checked ? 'checked' : ''} onchange="onModalLocCheckChange(this)" />
+          <span>${escapeHtml(loc.name)}</span>
+        </label>
+      `;
+    }).join("");
+    updateModalTargetCount();
+  }
+
+  window.onModalLocCheckChange = function(chk) {
+    const lbl = document.getElementById(`locChkLbl_${chk.value}`);
+    if (lbl) lbl.classList.toggle("checked", chk.checked);
+    updateModalTargetCount();
+  };
+
+  function updateModalTargetCount() {
+    const cnt = document.querySelectorAll('input[name="qModalLocChk"]:checked').length;
+    document.getElementById("qModalTargetCount").textContent = `${cnt}場所`;
+  }
+
+  window.setModalLocTargets = function(mode) {
+    document.querySelectorAll('input[name="qModalLocChk"]').forEach(chk => {
+      const loc = MASTER_LOCATIONS.find(l => l.id === chk.value);
+      if (mode === "ALL") chk.checked = true;
+      else if (mode === "NONE") chk.checked = false;
+      else chk.checked = (loc && loc.airport === mode);
+      const lbl = document.getElementById(`locChkLbl_${chk.value}`);
+      if (lbl) lbl.classList.toggle("checked", chk.checked);
+    });
+    updateModalTargetCount();
+  };
+
+  window.openQuestionModal = function(qId) {
+    updateCategorySuggestions();
+    const locFilter = (document.getElementById("qEditLocFilter") || {}).value || "ALL";
+    if (qId) {
+      const q = MASTER_QUESTIONS.find(x => x.id === qId);
+      if (!q) return;
+      document.getElementById("qModalTitle").textContent = `✏️ 質問を編集（${q.id}）`;
+      document.getElementById("qModalId").value = q.id;
+      document.getElementById("qModalCategory").value = q.category;
+      document.getElementById("qModalText").value = q.text;
+      renderModalLocationCheckboxes(q.targets);
+    } else {
+      document.getElementById("qModalTitle").textContent = "＋ 新しい質問を追加";
+      document.getElementById("qModalId").value = "";
+      document.getElementById("qModalCategory").value = "基本確認";
+      document.getElementById("qModalText").value = "";
+      const defaultTargets = (locFilter !== "ALL") ? [locFilter] : [];
+      renderModalLocationCheckboxes(defaultTargets);
+    }
+    document.getElementById("questionModal").classList.add("open");
+    setTimeout(() => document.getElementById("qModalText").focus(), 100);
+  };
+
+  function generateNextQuestionId() {
+    let maxNum = 0;
+    MASTER_QUESTIONS.forEach(q => {
+      const m = /^Q(\d+)$/.exec(q.id || "");
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+    });
+    return "Q" + String(maxNum + 1).padStart(2, "0");
+  }
+
+  window.saveQuestionFromModal = async function() {
+    const qId = document.getElementById("qModalId").value.trim();
+    const category = document.getElementById("qModalCategory").value.trim();
+    const text = document.getElementById("qModalText").value.trim();
+    const targets = Array.from(document.querySelectorAll('input[name="qModalLocChk"]:checked')).map(el => el.value);
+
+    if (!category) {
+      showToast("分類を入力してください", "error");
+      document.getElementById("qModalCategory").focus();
+      return;
+    }
+    if (!text) {
+      showToast("質問文を入力してください", "error");
+      document.getElementById("qModalText").focus();
+      return;
+    }
+
+    const next = MASTER_QUESTIONS.map(q => ({ ...q, targets: [...q.targets] }));
+    if (qId) {
+      const idx = next.findIndex(q => q.id === qId);
+      if (idx === -1) return;
+      next[idx] = { ...next[idx], category, text, targets };
+    } else {
+      next.push({
+        id: generateNextQuestionId(),
+        category,
+        text,
+        targets
+      });
+    }
+
+    const btn = document.getElementById("qModalSaveBtn");
+    btn.disabled = true;
+    btn.textContent = "保存中...";
+    try {
+      await saveQuestionsMaster(next);
+      window.closeModal("questionModal");
+      showToast(qId ? `質問（${qId}）を更新しました` : "新しい質問を追加しました", "success");
+    } catch (e) {
+      console.error("Save questions error:", e);
+      showToast("保存に失敗しました。通信環境やFirebaseルールを確認してください。", "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "💾 保存して全端末に反映";
+    }
+  };
+
+  window.deleteQuestion = async function(qId) {
+    const q = MASTER_QUESTIONS.find(x => x.id === qId);
+    if (!q) return;
+    if (!confirm(`質問「${q.text}」（${q.id}）を削除しますか？
+※既に提出済みの過去データには影響しません。`)) return;
+    const next = MASTER_QUESTIONS.filter(x => x.id !== qId).map(x => ({ ...x, targets: [...x.targets] }));
+    try {
+      await saveQuestionsMaster(next);
+      showToast(`質問（${qId}）を削除しました`, "success");
+    } catch (e) {
+      console.error(e);
+      showToast("削除に失敗しました", "error");
+    }
+  };
+
+  window.moveQuestion = async function(idx, delta) {
+    const targetIdx = idx + delta;
+    if (targetIdx < 0 || targetIdx >= MASTER_QUESTIONS.length) return;
+    const next = MASTER_QUESTIONS.map(x => ({ ...x, targets: [...x.targets] }));
+    const tmp = next[idx];
+    next[idx] = next[targetIdx];
+    next[targetIdx] = tmp;
+    try {
+      await saveQuestionsMaster(next);
+      showToast("並び順を更新しました", "success");
+    } catch (e) {
+      console.error(e);
+      showToast("並び替えの保存に失敗しました", "error");
+    }
+  };
+
+  window.confirmResetQuestions = async function() {
+    if (!confirm("すべての質問・分類・対象場所を初期設定（元のExcelマスタ60問）に戻しますか？")) return;
+    try {
+      await resetQuestionsMaster();
+      showToast("初期設定の設問マスタに戻しました", "success");
+    } catch (e) {
+      console.error(e);
+      showToast("リセットに失敗しました", "error");
     }
   };
 
