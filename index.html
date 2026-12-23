@@ -2894,7 +2894,19 @@
   };
 
   function getQuestionsForLocation(locId) {
-    return MASTER_QUESTIONS.filter(q => q.targets.includes(locId));
+    const filtered = MASTER_QUESTIONS.filter(q => q.targets.includes(locId));
+    // 分類ごとにまとめた表示順へ並べ替えて返す（入力画面の連番Q1, Q2...と一致させる）
+    const grouped = [];
+    const catMap = new Map();
+    filtered.forEach(q => {
+      if (!catMap.has(q.category)) {
+        const list = [];
+        catMap.set(q.category, list);
+        grouped.push(list);
+      }
+      catMap.get(q.category).push(q);
+    });
+    return grouped.flat();
   }
 
   function renderLocationGrid() {
@@ -3527,7 +3539,7 @@ suppressAutoScroll = false;
     const locFilter = (document.getElementById("qEditLocFilter") || {}).value || "ALL";
     const keyword = ((document.getElementById("qEditSearch") || {}).value || "").trim().toLowerCase();
 
-    const filtered = MASTER_QUESTIONS.map((q, idx) => ({ q, masterIdx: idx })).filter(({ q }) => {
+    let filtered = MASTER_QUESTIONS.map((q, idx) => ({ q, masterIdx: idx })).filter(({ q }) => {
       if (locFilter !== "ALL" && !q.targets.includes(locFilter)) return false;
       if (keyword) {
         const hay = `${q.id} ${q.category} ${q.text}`.toLowerCase();
@@ -3535,6 +3547,20 @@ suppressAutoScroll = false;
       }
       return true;
     });
+
+    if (locFilter !== "ALL") {
+      const grouped = [];
+      const catMap = new Map();
+      filtered.forEach(entry => {
+        if (!catMap.has(entry.q.category)) {
+          const list = [];
+          catMap.set(entry.q.category, list);
+          grouped.push(list);
+        }
+        catMap.get(entry.q.category).push(entry);
+      });
+      filtered = grouped.flat();
+    }
 
     if (filtered.length === 0) {
       tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:20px;">条件に一致する質問がありません</td></tr>`;
@@ -3680,12 +3706,25 @@ suppressAutoScroll = false;
       if (idx === -1) return;
       next[idx] = { ...next[idx], category, text, targets };
     } else {
-      next.push({
+      const newQuestion = {
         id: generateNextQuestionId(),
         category,
         text,
         targets
-      });
+      };
+      // 同じ分類の最後の質問の直後に挿入（新規分類なら末尾に追加）
+      let lastCatIdx = -1;
+      for (let i = next.length - 1; i >= 0; i--) {
+        if (next[i].category === category) {
+          lastCatIdx = i;
+          break;
+        }
+      }
+      if (lastCatIdx !== -1) {
+        next.splice(lastCatIdx + 1, 0, newQuestion);
+      } else {
+        next.push(newQuestion);
+      }
     }
 
     const btn = document.getElementById("qModalSaveBtn");
